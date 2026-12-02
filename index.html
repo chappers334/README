@@ -234,6 +234,13 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
 .testbox { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); }
 .testbox .big { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; }
 .warnline { color: var(--warn); font-size: 0.85rem; }
+.sheets { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.sheets .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet { position: relative; width: 86px; display: flex; flex-direction: column; gap: 3px; }
+.sheet button.open { padding: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 4px; width: 86px; height: 86px; overflow: hidden; }
+.sheet img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sheet .when { font-size: 0.7rem; color: var(--muted); }
+.sheet .del { font-size: 0.66rem; padding: 2px 6px; }
 .wlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .wlist li > button { width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 12px 0; display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
 .wlist li:first-child > button { border-top: 0; }
@@ -345,6 +352,7 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
 
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="gallery" accept="image/jpeg,image/*" hidden>
+<input type="file" id="sheetInput" accept="image/*" hidden>
 <div class="fabs" id="fabs" hidden>
   <button class="fab" id="fab">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -564,6 +572,13 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
       start() { emit(); },
       async addWatch(f) { const d = load(); const w = { runStart: 0, ...f, id: uid(), job: f.job || "", created: Date.now() }; d.watches.push(w); save(d); emit(); return w.id; },
       async putPhoto(key, blob) { await tx("readwrite", (st) => st.put(blob, key)); },
+      // Loose images attached to a ticket (timing sheets)
+      async putImage(blob) { const key = "i:" + uid(); await tx("readwrite", (st) => st.put(blob, key)); return { key }; },
+      async imageSrc(ref) {
+        if (!ref) return null; if (ref.photoId) return "/_blob/" + ref.photoId; if (!ref.key) return null; if (urls[ref.key]) return urls[ref.key];
+        try { const b = await tx("readonly", (st) => st.get(ref.key)); return b ? (urls[ref.key] = URL.createObjectURL(b)) : null; } catch { return null; }
+      },
+      async deleteImage(ref) { if (ref && ref.key) { try { await tx("readwrite", (st) => st.delete(ref.key)); } catch {} } },
       async setWatchPhoto(id, blob) { try { await tx("readwrite", (st) => st.put(blob, "w:" + id)); delete urls["w:" + id]; } catch { return; } this.updateWatch(id, { photo: "local" }); },
       async watchPhoto(w) {
         const key = "w:" + w.id; if (!w.photo) return null; if (urls[key]) return urls[key];
@@ -651,6 +666,12 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
         try { await local.putPhoto("w:" + wid, blob); await W.doc(wid).update({ photo: "local" }); } catch {}
       },
       async watchPhoto(w) { return w.photoId ? "/_blob/" + w.photoId : local.watchPhoto(w); },
+      async putImage(blob) {
+        if (assets) { const up = await assets.upload(blob, { contentType: /^image\/(png|webp)$/.test(blob.type) ? blob.type : "image/jpeg" }); return { photoId: up.id }; }
+        return local.putImage(blob);
+      },
+      async imageSrc(ref) { return local.imageSrc(ref); },
+      async deleteImage(ref) { if (ref && ref.photoId && assets) { try { await assets.delete(ref.photoId); } catch {} } else return local.deleteImage(ref); },
       async addReading(r, blob, orig) {
         if (blob && assets) {
           try { const up = await assets.upload(blob, { contentType: /^image\/(png|webp)$/.test(blob.type) ? blob.type : "image/jpeg" }); r.photoId = up.id; } catch { toast("Photo couldn’t be uploaded; the reading is saved without it."); }
@@ -812,6 +833,10 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
     showViewer();
   }
   $("#vClose").onclick = () => { $("#viewer").hidden = true; document.body.style.overflow = ""; viewing = null; };
+  function openImage(src, title, note) {
+    viewing = null; $("#viewer").hidden = false; document.body.style.overflow = "hidden";
+    $("#vTitle").textContent = title; $("#vNote").textContent = note || ""; $("#vImg").src = src;
+  }
 
   // ---------- Tickets (one per watch, keyed by the Elefra ticket number) and watches on test ----------
   const STAGES = ["Received", "Quoted", "Approved", "In workshop", "Time testing", "Ready for collection", "Collected"];
@@ -934,12 +959,36 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
           <div class="small muted">${esc(A.rate === undefined ? `Starting photo taken ${fmtWhen(J.first.t)}. Results from the next day’s photo.` : `${fmtDur(A.week)} per 7 days · ${A.days.toFixed(1)} days · ${J.n} photos · last photo ${fmtWhen(J.last.t)}`)}</div>`
           : `<div class="small muted">No time test yet for this watch.</div>`}
         <div class="row"><button class="btn primary" id="tfOpenTest">${J.n ? "Open time test" : "Start time test"}</button>
+          <button class="btn" data-sheet="before">Add before service time sheet</button>
+          <button class="btn" data-sheet="after">Add after service time sheet</button>
           ${A.rate !== undefined ? `<button class="btn" id="tfA4">Print A4</button><button class="btn" id="tfReceipt">Print receipt</button>` : ""}</div>
+        ${["before", "after"].map((k) => { const list = (w.sheets && w.sheets[k]) || []; return list.length ? `<div class="sheets"><h2>${k === "before" ? "Before service" : "After service"} time sheet${list.length === 1 ? "" : "s"}</h2><div class="grid" data-grid="${k}"></div></div>` : ""; }).join("")}
       </div>
       <div class="field"><label for="tfNote">Add a note</label><textarea class="input" id="tfNote" placeholder="e.g. Approved quote by phone"></textarea>
         <div class="row"><button class="btn" id="tfAddNote">Add note</button></div></div>
       <ul class="notes" id="tfNotes">${notes.map((n) => `<li><div class="nt">${esc(fmtWhen(n.t))}</div><div class="nx">${esc(n.text)}</div></li>`).join("") || `<li class="empty-note" style="border:0;padding:0">No notes yet.</li>`}</ul>`;
     watchPic(w).then((src) => { const im = $("#tfPhoto"); if (src && im) { im.src = src; im.hidden = false; } });
+    // Timing sheets: thumbnails, tap to view, two taps to delete
+    for (const k of ["before", "after"]) {
+      const grid = box.querySelector(`[data-grid="${k}"]`); if (!grid) continue;
+      const label = k === "before" ? "Before service time sheet" : "After service time sheet";
+      ((w.sheets && w.sheets[k]) || []).forEach((sh, i) => {
+        const cell = document.createElement("div"); cell.className = "sheet";
+        cell.innerHTML = `<button class="open" aria-label="View ${label}"><img alt=""></button><span class="when"></span><button class="btn tiny ghost danger del"></button>`;
+        cell.querySelector(".when").textContent = dShort(sh.t);
+        const del = cell.querySelector(".del"), armKey = "sh:" + k + ":" + sh.t;
+        del.textContent = S.arm === armKey ? "Confirm" : "Delete";
+        store.imageSrc(sh).then((src) => { if (src) { cell.querySelector("img").src = src; cell.querySelector(".open").onclick = () => openImage(src, label + " · Ticket " + (w.job || ""), "Added " + fmtWhen(sh.t)); } });
+        del.onclick = async () => {
+          if (S.arm !== armKey) { S.arm = armKey; render(); return; }
+          S.arm = null;
+          const next = { ...(w.sheets || {}) }; next[k] = (next[k] || []).filter((x) => x !== sh);
+          try { await store.updateWatch(w.id, { sheets: next }); store.deleteImage(sh); toast("Time sheet deleted"); } catch (e) { toast("Couldn’t delete: " + (e.code || e.message)); }
+        };
+        grid.append(cell);
+      });
+    }
+    box.querySelectorAll("[data-sheet]").forEach((b) => (b.onclick = () => { S.sheetFor = { id: w.id, kind: b.dataset.sheet }; $("#sheetInput").value = ""; $("#sheetInput").click(); }));
     $("#tfNote").value = S.noteDraft || "";
     $("#tfNote").oninput = (e) => { S.noteDraft = e.target.value; };
     $("#tfEdit").onclick = () => { S.tkEdit = { isNew: false }; render(); };
@@ -1416,6 +1465,22 @@ Reply with JSON only: {"brand":"brand name, or empty string if not visible","mod
     openEditor(blob, t, from);
   }
   $("#camera").onchange = (e) => takeFile(e.target.files && e.target.files[0], false);
+  // Timing sheet photo (before or after service) for the open ticket, kept as taken
+  $("#sheetInput").onchange = async (e) => {
+    const f = e.target.files && e.target.files[0], target = S.sheetFor; S.sheetFor = null;
+    if (!f || !target) return;
+    const w = S.watches.find((x) => x.id === target.id); if (!w) return;
+    let blob = f;
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size > 19 * 1024 * 1024) { try { blob = await prepImage(f, 2600); } catch { toast("That photo couldn’t be opened. Try again."); return; } }
+    toast("Saving time sheet…");
+    try {
+      const ref = await store.putImage(blob);
+      const fresh = S.watches.find((x) => x.id === w.id) || w;
+      const sheets = { ...(fresh.sheets || {}) }; sheets[target.kind] = [...(sheets[target.kind] || []), { ...ref, t: Date.now() }];
+      await store.updateWatch(w.id, { sheets, notes: [...(fresh.notes || []), { t: Date.now(), text: (target.kind === "before" ? "Before" : "After") + " service time sheet added" }] });
+      toast((target.kind === "before" ? "Before" : "After") + " service time sheet saved");
+    } catch (err) { toast("Couldn’t save the time sheet: " + (err.code || err.message)); }
+  };
   $("#gallery").onchange = (e) => takeFile(e.target.files && e.target.files[0], true);
 
   function openEditor(blob, t, from) {
