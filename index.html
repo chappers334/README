@@ -348,7 +348,7 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
       <ul class="list" id="tkMatches"></ul>
     </section>
     <section class="panel" id="recentPanel" hidden>
-      <h2>Recent tickets</h2>
+      <h2>Open tickets</h2>
       <ul class="wlist" id="recentList"></ul>
       <button class="btn" id="recentMore" hidden>Show all tickets</button>
     </section>
@@ -954,11 +954,12 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
   // Most recent activity first: ticket created, a note or status change, or a test photo
   const lastActivity = (w) => Math.max(w.created || 0, w.received || 0, ...(w.notes || []).map((n) => n.t || 0), ...readingsOf(w).map((r) => r.t || 0));
   function renderRecent() {
-    const all = [...S.watches].sort((a, b) => lastActivity(b) - lastActivity(a));
+    // Open tickets only: completed jobs are found by searching their ticket number (or in Reports)
+    const all = S.watches.filter((w) => stageOf(w) !== "Complete").sort((a, b) => lastActivity(b) - lastActivity(a));
     $("#recentPanel").hidden = !all.length;
     const shown = S.recentAll ? all : all.slice(0, 20);
     $("#recentMore").hidden = all.length <= 20 || S.recentAll;
-    $("#recentMore").textContent = `Show all ${all.length} tickets`;
+    $("#recentMore").textContent = `Show all ${all.length} open tickets`;
     $("#recentList").replaceChildren(...shown.map((w) => {
       const st = stageOf(w), A = jobStats(w).A, li = document.createElement("li"), b = document.createElement("button");
       const img = document.createElement("img"); img.alt = ""; watchPic(w).then((src) => { if (src) img.src = src; });
@@ -1123,7 +1124,7 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
     ul.replaceChildren(...reportMonths().map((key) => {
       const r = monthReport(key), li = document.createElement("li"), b = document.createElement("button");
       b.innerHTML = `<span class="t1">${esc(monthName(key))}${key === newKey ? '<span class="newpill">New</span>' : ""}</span><span class="r2">${esc(money(r.total, r.sym))}</span>
-        <span class="t2">${esc(r.current ? "So far this month · final report on " + dShort(nextMonthStart(key)) : "Created " + dShort(nextMonthStart(key)))}</span><span class="r1 small muted">${esc(r.count + " watch" + (r.count === 1 ? "" : "es"))}</span>`;
+        <span class="t2">${esc(r.current ? "So far this month · final report on " + dShort(nextMonthStart(key)) : "Created " + dShort(nextMonthStart(key)))}</span><span class="r1 small muted">${esc(r.count + " completed")} →</span>`;
       b.onclick = () => go("report", { report: key });
       li.append(b); return li;
     }));
@@ -1137,7 +1138,7 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
         ${r.count ? `<button class="btn" id="repPrint">Print report</button>` : ""}</div>
       <div class="rsum"><div><b>${r.count}</b><span>Watches completed</span></div><div><b>${esc(money(r.total, r.sym))}</b><span>Total value</span></div><div><b>${esc(r.count ? money(Math.round(r.average * 100) / 100, r.sym) : "—")}</b><span>Average per watch</span></div></div>
       ${r.unpriced ? `<p class="warnline" style="margin:0">${r.unpriced} completed ticket${r.unpriced === 1 ? " has" : "s have"} no quote price, so ${r.unpriced === 1 ? "it isn’t" : "they aren’t"} in the total.</p>` : ""}
-      ${r.count ? `<div style="overflow-x:auto"><table class="rtable"><thead><tr><th>Completed</th><th>Ticket</th><th>Watch</th><th class="n">Quote</th></tr></thead><tbody>${r.items.map((i) => `<tr data-id="${esc(i.id)}"><td>${esc(new Date(i.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</td><td><button class="linkbtn">${esc(i.job || "—")}</button></td><td>${esc(i.name)}</td><td class="n">${esc(i.value != null ? money(i.value, r.sym) : "—")}</td></tr>`).join("")}</tbody></table></div>`
+      ${r.count ? `<h2>Completed in ${esc(monthName(key))}${r.current ? " so far" : ""}</h2><div style="overflow-x:auto"><table class="rtable"><thead><tr><th>Completed</th><th>Ticket</th><th>Watch</th><th class="n">Quote</th></tr></thead><tbody>${r.items.map((i) => `<tr data-id="${esc(i.id)}"><td>${esc(new Date(i.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</td><td><button class="linkbtn">${esc(i.job || "—")}</button></td><td>${esc(i.name)}</td><td class="n">${esc(i.value != null ? money(i.value, r.sym) : "—")}</td></tr>`).join("")}</tbody></table></div>`
         : `<p class="empty-note">No tickets were completed in ${esc(monthName(key))}.</p>`}`;
     box.querySelectorAll("tr[data-id] .linkbtn").forEach((b) => (b.onclick = () => go("ticket", { ticket: b.closest("tr").dataset.id })));
     if ($("#repPrint")) $("#repPrint").onclick = () => makeMonthlyReport(key);
