@@ -48,6 +48,12 @@ Every watch is tested under an Elefra ticket.
 - **Tickets**: type a ticket number to open its ticket file: photo, details, status, notes and the watch's time test, with **Start time test** / **Open time test** and the A4 and receipt reports.
 - **Tests**: a column of every watch on test with its picture and ticket number; tap one to open its test. The test screen has **Open ticket** to go back to the ticket.
 
+## Status and monthly reports
+
+Tickets have three statuses: **In progress** when made, **Time testing** automatically on the first test photo, and **Complete** from the Complete button on the ticket or its time test. There is no other way to change status.
+
+The **Reports** tab has a report for each month, created automatically on the 1st of the next month: the number of watches completed and the total and average of their quote prices, with the list of tickets and a printable PDF. The current month shows the figures so far.
+
 ## Brand
 
 The app and both printouts follow the Stein Diamonds brand guideline (2026): Windsor as the primary colour with Antique, Caviar and Almond, the centred monogram-over-logotype lockup, and Unna as the primary typeface. CG Omega isn't available as a web font, so Belleza stands in for it (the app uses CG Omega or Optima when installed). The logo files and fonts are in `brand/`.

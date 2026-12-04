@@ -194,7 +194,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
   padding: 10px 16px; border-radius: var(--radius); z-index: 30; max-width: calc(100% - 32px); }
 @media (prefers-reduced-motion: no-preference) { .fab { transition: transform .15s; } .fab:active { transform: scale(0.97); } }
 /* CRM */
-.tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 .tabs button { border: 0; background: none; padding: 11px 6px; font-size: 0.74rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .tabs button + button { border-left: 1px solid var(--line); }
 .tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
@@ -234,6 +234,17 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
 .testbox { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); }
 .testbox .big { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; }
 .warnline { color: var(--warn); font-size: 0.85rem; }
+.tabs button .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gain); margin-left: 6px; vertical-align: 2px; }
+.tabs button[aria-pressed="true"] .dot { background: var(--accent-ink); }
+.newpill { display: inline-block; font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--gain); color: var(--surface); margin-left: 6px; vertical-align: 2px; }
+.rsum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px; border-radius: var(--radius); background: var(--accent-soft); }
+.rsum div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rsum b { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; overflow-wrap: anywhere; }
+.rsum span { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+.rtable { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.rtable th { text-align: left; font-weight: 400; font-size: 0.64rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); }
+.rtable td { padding: 8px 6px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rtable td.n, .rtable th.n { text-align: right; padding-right: 0; font-family: var(--font-display); font-weight: 700; }
 .sheets { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .sheets .grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .sheet { position: relative; width: 86px; display: flex; flex-direction: column; gap: 3px; }
@@ -264,6 +275,7 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
   <nav class="tabs" id="tabs" aria-label="Sections">
     <button data-view="tickets" aria-pressed="true">Tickets</button>
     <button data-view="tests" aria-pressed="false">Tests</button>
+    <button data-view="reports" aria-pressed="false">Reports<span class="dot" id="reportsDot" hidden></span></button>
   </nav>
 
   <div class="view" id="viewTests" hidden>
@@ -275,11 +287,11 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
   <section id="summary" class="panel" hidden>
     <div class="row" style="justify-content:space-between">
       <h2 id="sumTitle">Rate</h2>
-      <button class="btn tiny ghost" id="watchMenuBtn">Watch options</button>
+      <div class="row"><button class="btn tiny primary" id="testComplete">Complete</button><button class="btn tiny ghost" id="watchMenuBtn">Watch options</button></div>
     </div>
     <div id="watchMenu" class="row" hidden>
       <button class="btn tiny" id="editWatchBtn" hidden>Edit brand, model and job number</button>
-      <button class="btn tiny" id="completeJob">Mark test complete</button>
+      <button class="btn tiny" id="completeJob" hidden>Mark test complete</button>
       <button class="btn tiny" id="reopenJob" hidden>Reopen job</button>
       <button class="btn tiny" id="restartRun">Start a new test from now</button>
       <button class="btn tiny danger" id="deleteWatch" hidden>Delete watch</button>
@@ -345,6 +357,19 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
   <div class="view" id="viewTicket" hidden>
     <div class="row"><button class="btn ghost" id="tkBack">← Tickets</button></div>
     <section class="panel" id="tkFile"></section>
+  </div>
+
+  <div class="view" id="viewReports" hidden>
+    <section class="panel">
+      <h2>Monthly reports</h2>
+      <p class="note" style="margin:0">A report is created automatically for each month on the 1st of the next month: watches completed and the total of their quote prices.</p>
+      <ul class="list" id="repList"></ul>
+    </section>
+  </div>
+
+  <div class="view" id="viewReport" hidden>
+    <div class="row"><button class="btn ghost" id="repBack">← Reports</button></div>
+    <section class="panel" id="repFile"></section>
   </div>
 
   <p class="note" id="storageNote"></p>
@@ -707,8 +732,9 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
     $("#summary").hidden = !hasW;
     $("#watchMenu").hidden = !S.menu;
     $("#doneBar").hidden = !isDone;
-    if (isDone) $("#doneText").textContent = "Completed job" + (w.completedAt ? " · " + new Date(w.completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
-    $("#completeJob").hidden = isDone; $("#restartRun").hidden = isDone; $("#reopenJob").hidden = !isDone;
+    if (isDone) $("#doneText").textContent = "Complete" + (w.completedAt ? " · " + new Date(w.completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+    $("#completeJob").hidden = true; $("#restartRun").hidden = isDone; $("#reopenJob").hidden = true;
+    $("#testComplete").hidden = !w || isDone; if (w && S.arm !== "complete:" + w.id) $("#testComplete").textContent = "Complete";
     if (!hasW) { $("#chartPanel").hidden = $("#logPanel").hidden = true; return; }
 
     const all = S.readings.filter((r) => r.watchId === w.id).sort((a, b) => a.t - b.t);
@@ -804,6 +830,7 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
     return { A: analyse(counted), n: all.length, first: all[0], last: all[all.length - 1] };
   }
 
+  $("#testComplete").onclick = (e) => { const w = cur(); if (w) completeTicket(w, e.currentTarget); };
   $("#completeJob").onclick = async () => {
     if (S.arm !== "complete") { S.arm = "complete"; $("#completeJob").textContent = "Confirm: mark complete"; return; }
     S.arm = null; $("#completeJob").textContent = "Mark job complete";
@@ -839,11 +866,28 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
   }
 
   // ---------- Tickets (one per watch, keyed by the Elefra ticket number) and watches on test ----------
-  const STAGES = ["Received", "Quoted", "Approved", "In workshop", "Time testing", "Ready for collection", "Collected"];
+  // Three statuses only: In progress (ticket made) → Time testing (first test photo) → Complete (Complete button)
+  const STAGES = ["In progress", "Time testing", "Complete"];
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   const readingsOf = (w) => S.readings.filter((r) => r.watchId === w.id);
-  const stageOf = (w) => w.stage || (readingsOf(w).length ? "Time testing" : "Received");
-  const stageClass = (st) => (st === "Time testing" ? "test" : st === "Ready for collection" ? "ready" : ["Approved", "In workshop"].includes(st) ? "work" : "");
+  // Older tickets used more statuses; they map onto the three
+  const stageOf = (w) => {
+    if (w.status === "done" || ["Complete", "Collected", "Ready for collection"].includes(w.stage)) return "Complete";
+    if (w.stage === "Time testing" || readingsOf(w).length) return "Time testing";
+    return "In progress";
+  };
+  const stageClass = (st) => (st === "Time testing" ? "test" : st === "Complete" ? "ready" : "work");
+  const completedAtOf = (w) => w.completedAt || w.collectedAt || 0;
+  // Complete a ticket (from the ticket or its time test). Asks for a second tap first.
+  async function completeTicket(w, btn) {
+    const key = "complete:" + w.id;
+    if (S.arm !== key) { S.arm = key; if (btn) btn.textContent = "Tap again to complete"; return; }
+    S.arm = null;
+    try {
+      await store.updateWatch(w.id, { stage: "Complete", status: "done", completedAt: Date.now(), notes: [...(w.notes || []), { t: Date.now(), text: "Status: Complete" }] });
+      toast("Ticket " + (w.job || "") + " complete");
+    } catch (e) { toast("Couldn’t complete the ticket: " + (e.code || e.message)); }
+  }
   const dShort = (t) => (t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
   const toDateInput = (t) => { if (!t) return ""; const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const fromDateInput = (v) => { if (!v) return 0; const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d, 12).getTime(); };
@@ -873,9 +917,9 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
 
   function renderViews() {
     if (S.view === "test" && !cur()) S.view = "tests";
-    const tab = { tests: "tests", test: "tests", tickets: "tickets", ticket: "tickets" }[S.view] || "tickets";
+    const tab = { tests: "tests", test: "tests", tickets: "tickets", ticket: "tickets", reports: "reports", report: "reports" }[S.view] || "tickets";
     document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === tab)));
-    for (const [id, v] of [["viewTests", "tests"], ["viewTest", "test"], ["viewTickets", "tickets"], ["viewTicket", "ticket"]]) $("#" + id).hidden = S.view !== v;
+    for (const [id, v] of [["viewTests", "tests"], ["viewTest", "test"], ["viewTickets", "tickets"], ["viewTicket", "ticket"], ["viewReports", "reports"], ["viewReport", "report"]]) $("#" + id).hidden = S.view !== v;
     $("#tabs").hidden = !store;
     // Camera button: a new ticket from the Tickets screen; a test photo on a watch's test screen
     const w = cur(), onTest = S.view === "test" && w && w.status !== "done";
@@ -884,6 +928,9 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
     if (!store) return;
     if (S.view === "tests") renderTestList();
     if (S.view === "tickets") { renderMatches(); renderRecent(); }
+    if (S.view === "reports") renderReportList();
+    if (S.view === "report") renderReportFile();
+    $("#reportsDot").hidden = !hasNewReport();
     const tk = $("#tkFile");
     if (S.view === "ticket") { if (S.tkEdit) { if (tk._form !== S.tkEdit) { tk._form = S.tkEdit; renderTicketForm(); } } else { tk._form = null; renderTicketFile(); } }
   }
@@ -945,12 +992,13 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
       <img class="tkphoto" id="tfPhoto" alt="Photo of the watch" hidden>
       <div class="filehead"><div><h2>Elefra ticket</h2><div class="jobno">${esc(w.job || "—")}</div><div class="watchname">${esc(w.name)}</div></div>
         <button class="btn tiny" id="tfEdit">Edit ticket</button></div>
-      <div class="field"><label for="tfStage">Status</label><select class="input" id="tfStage">${STAGES.map((x) => `<option${x === st ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
+      <div class="row" style="justify-content:space-between"><div class="row"><span class="small muted" style="letter-spacing:.14em;text-transform:uppercase;font-size:.68rem">Status</span><span class="stage ${stageClass(st)}" style="font-size:.74rem;padding:5px 12px">${esc(st)}</span></div>
+        ${st === "Complete" ? `<span class="small muted">Completed ${esc(dShort(completedAtOf(w)))}</span>` : `<button class="btn primary" id="tfComplete">Complete</button>`}</div>
       <div class="kv">
         <div><span>Stock number</span><b>${esc(w.stock || "—")}</b></div>
         <div><span>Quote price</span><b>${esc(w.quote || "—")}</b></div>
         <div><span>Received in workshop</span><b>${esc(dShort(w.received || w.created))}</b></div>
-        <div><span>Collected</span><b>${esc(st === "Collected" ? dShort(w.collectedAt) : "—")}</b></div>
+        <div><span>Completed</span><b>${esc(st === "Complete" ? dShort(completedAtOf(w)) : "—")}</b></div>
         <div class="wide"><span>Work required</span><b class="plain">${esc(w.work || "—")}</b></div>
       </div>
       <div class="testbox">
@@ -992,9 +1040,9 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
     $("#tfNote").value = S.noteDraft || "";
     $("#tfNote").oninput = (e) => { S.noteDraft = e.target.value; };
     $("#tfEdit").onclick = () => { S.tkEdit = { isNew: false }; render(); };
-    $("#tfStage").onchange = (e) => setStage(w, e.target.value);
+    if ($("#tfComplete")) $("#tfComplete").onclick = (e) => completeTicket(w, e.currentTarget);
     $("#tfOpenTest").onclick = () => {
-      if (w.status === "done" && !J.n) { toast("This ticket is collected. Change its status to start a test."); return; }
+      if (w.status === "done" && !J.n) { toast("This ticket is complete, so a time test can’t be started."); return; }
       go("test", { sel: w.id });
     };
     if ($("#tfA4")) { $("#tfA4").onclick = () => { S.sel = w.id; makeReport("a4"); }; $("#tfReceipt").onclick = () => { S.sel = w.id; makeReport("receipt"); }; }
@@ -1006,8 +1054,6 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
   }
   async function setStage(w, st, quiet) {
     const patch = { stage: st, notes: [...(w.notes || []), { t: Date.now(), text: "Status: " + st }] };
-    if (st === "Collected") Object.assign(patch, { status: "done", completedAt: w.completedAt || Date.now(), collectedAt: Date.now() });
-    else if (w.status === "done" && stageOf(w) === "Collected") Object.assign(patch, { status: "active", completedAt: 0 });
     try { await store.updateWatch(w.id, patch); if (!quiet) toast("Status: " + st); } catch (e) { toast("Couldn’t change the status: " + (e.code || e.message)); }
   }
 
@@ -1022,30 +1068,135 @@ textarea.input { min-height: 70px; resize: vertical; font: inherit; }
         <div class="field wide"><label for="tfWork">Work required</label><textarea class="input" id="tfWork"></textarea></div>
         <div class="field"><label for="tfQuote">Quote price</label><input class="input" id="tfQuote" maxlength="40"></div>
         <div class="field"><label for="tfRecv">Date received in workshop</label><input class="input" id="tfRecv" type="date"></div>
-        <div class="field wide"><label for="tfStageE">Status</label><select class="input" id="tfStageE">${STAGES.map((x) => `<option>${esc(x)}</option>`).join("")}</select></div>
       </div>
       <p class="warnline" id="tfWarn" hidden></p>
       <div class="row"><button class="btn primary" id="tfSave">Save ticket</button><button class="btn ghost" id="tfCancel">Cancel</button>
         <button class="btn ghost danger" id="tfDelete">Delete ticket</button></div>`;
     $("#tfName").value = w.name || ""; $("#tfJob").value = w.job || ""; $("#tfStock").value = w.stock || ""; $("#tfWork").value = w.work || ""; $("#tfQuote").value = w.quote || "";
-    $("#tfRecv").value = toDateInput(w.received || w.created); $("#tfStageE").value = stageOf(w);
+    $("#tfRecv").value = toDateInput(w.received || w.created);
     $("#tfCancel").onclick = () => { S.tkEdit = null; render(); };
     $("#tfDelete").onclick = async () => {
       if (S.arm !== "tkdel") { S.arm = "tkdel"; $("#tfDelete").textContent = "Confirm: delete ticket, test and photos"; return; }
       try { await store.deleteWatch(w.id); toast("Ticket deleted"); go("tickets"); } catch (e) { toast("Couldn’t delete: " + (e.code || e.message)); }
     };
     $("#tfSave").onclick = async () => {
-      const job = $("#tfJob").value.trim(), st = $("#tfStageE").value;
+      const job = $("#tfJob").value.trim();
       const fields = { name: $("#tfName").value.trim() || w.name || "Watch", job, stock: $("#tfStock").value.trim(), work: $("#tfWork").value.trim(), quote: $("#tfQuote").value.trim(), received: fromDateInput($("#tfRecv").value) };
       const warn = (t) => { $("#tfWarn").hidden = false; $("#tfWarn").textContent = t; };
       if (!job) return warn("Enter the Elefra ticket number.");
       const dup = ticketByNo(job, w.id); if (dup) return warn(`Ticket ${job} already exists (${dup.name}).`);
       try {
         await store.updateWatch(w.id, fields);
-        if (st !== stageOf(w)) await setStage({ ...w, ...fields }, st, true);
         toast("Ticket saved"); S.tkEdit = null; render();
       } catch (e) { toast("Couldn’t save the ticket: " + (e.code || e.message)); }
     };
+  }
+
+  // ---------- monthly reports: watches completed and money, created automatically each month ----------
+  const monthKey = (t) => { const d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+  const monthStart = (key) => { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).getTime(); };
+  const monthName = (key) => new Date(monthStart(key)).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const nextMonthStart = (key) => { const d = new Date(monthStart(key)); d.setMonth(d.getMonth() + 1); return d.getTime(); };
+  // Quote prices are typed freely ("£450", "450.00", "£1,250"): take the number out of them
+  const priceOf = (q) => { const m = String(q || "").replace(/,/g, "").match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+  function monthReport(key) {
+    const items = S.watches.filter((w) => stageOf(w) === "Complete" && completedAtOf(w) && monthKey(completedAtOf(w)) === key)
+      .sort((a, b) => completedAtOf(a) - completedAtOf(b))
+      .map((w) => ({ id: w.id, job: w.job, name: w.name, stock: w.stock, quote: w.quote, value: priceOf(w.quote), at: completedAtOf(w) }));
+    const priced = items.filter((i) => i.value != null), total = priced.reduce((a, i) => a + i.value, 0);
+    const sym = (items.map((i) => String(i.quote || "").match(/[£$€]/)).find(Boolean) || ["£"])[0];
+    return { key, items, count: items.length, total, unpriced: items.length - priced.length, average: priced.length ? total / priced.length : 0, sym, current: key === monthKey(Date.now()) };
+  }
+  const money = (n, sym) => sym + n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  // Every month from the first completed ticket to this month
+  function reportMonths() {
+    const firsts = S.watches.filter((w) => stageOf(w) === "Complete" && completedAtOf(w)).map((w) => completedAtOf(w));
+    const now = monthKey(Date.now()), keys = [now];
+    if (firsts.length) { let d = new Date(monthStart(monthKey(Math.min(...firsts)))); while (monthKey(d.getTime()) < now) { keys.push(monthKey(d.getTime())); d.setMonth(d.getMonth() + 1); } }
+    return [...new Set(keys)].sort().reverse();
+  }
+  const lastMonthKey = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return monthKey(d.getTime()); };
+  const seenKey = () => { try { return localStorage.getItem("watchRateLog.reportSeen") || ""; } catch { return ""; } };
+  const hasNewReport = () => { const k = lastMonthKey(); return seenKey() < k && monthReport(k).count > 0; };
+  function renderReportList() {
+    const ul = $("#repList"), newKey = hasNewReport() ? lastMonthKey() : "";
+    ul.replaceChildren(...reportMonths().map((key) => {
+      const r = monthReport(key), li = document.createElement("li"), b = document.createElement("button");
+      b.innerHTML = `<span class="t1">${esc(monthName(key))}${key === newKey ? '<span class="newpill">New</span>' : ""}</span><span class="r2">${esc(money(r.total, r.sym))}</span>
+        <span class="t2">${esc(r.current ? "So far this month · final report on " + dShort(nextMonthStart(key)) : "Created " + dShort(nextMonthStart(key)))}</span><span class="r1 small muted">${esc(r.count + " watch" + (r.count === 1 ? "" : "es"))}</span>`;
+      b.onclick = () => go("report", { report: key });
+      li.append(b); return li;
+    }));
+  }
+  function renderReportFile() {
+    const key = S.report || lastMonthKey(), r = monthReport(key), box = $("#repFile");
+    if (!r.current) { try { if (seenKey() < key) localStorage.setItem("watchRateLog.reportSeen", key); } catch {} }
+    box.innerHTML = `
+      <div class="filehead"><div><h2>Monthly report</h2><div class="jobno">${esc(monthName(key))}</div>
+        <div class="small muted">${esc(r.current ? "So far this month. The final report is created on " + dShort(nextMonthStart(key)) + "." : "Created automatically on " + dShort(nextMonthStart(key)) + ".")}</div></div>
+        ${r.count ? `<button class="btn" id="repPrint">Print report</button>` : ""}</div>
+      <div class="rsum"><div><b>${r.count}</b><span>Watches completed</span></div><div><b>${esc(money(r.total, r.sym))}</b><span>Total value</span></div><div><b>${esc(r.count ? money(Math.round(r.average * 100) / 100, r.sym) : "—")}</b><span>Average per watch</span></div></div>
+      ${r.unpriced ? `<p class="warnline" style="margin:0">${r.unpriced} completed ticket${r.unpriced === 1 ? " has" : "s have"} no quote price, so ${r.unpriced === 1 ? "it isn’t" : "they aren’t"} in the total.</p>` : ""}
+      ${r.count ? `<div style="overflow-x:auto"><table class="rtable"><thead><tr><th>Completed</th><th>Ticket</th><th>Watch</th><th class="n">Quote</th></tr></thead><tbody>${r.items.map((i) => `<tr data-id="${esc(i.id)}"><td>${esc(new Date(i.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</td><td><button class="linkbtn">${esc(i.job || "—")}</button></td><td>${esc(i.name)}</td><td class="n">${esc(i.value != null ? money(i.value, r.sym) : "—")}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="empty-note">No tickets were completed in ${esc(monthName(key))}.</p>`}`;
+    box.querySelectorAll("tr[data-id] .linkbtn").forEach((b) => (b.onclick = () => go("ticket", { ticket: b.closest("tr").dataset.id })));
+    if ($("#repPrint")) $("#repPrint").onclick = () => makeMonthlyReport(key);
+  }
+  $("#repBack").onclick = () => go("reports");
+  async function makeMonthlyReport(key) {
+    const r = monthReport(key); if (!r.count) return;
+    toast("Preparing the report…");
+    try {
+      const [jsPDF, fonts] = await Promise.all([loadJsPDF(), loadBrandFonts()]);
+      const doc = new jsPDF({ unit: "mm", format: "a4" }), F = pdfFonts(doc, fonts);
+      const ink = [43, 43, 45], muted = [110, 100, 97], windsor = [92, 44, 54], antique = [241, 231, 218], almond = [212, 202, 197];
+      const L = 18, R = 192, C = 105, W = R - L, T = (str, x, y, o) => doc.text(F.tx(str), x, y, o);
+      const label = (str, x, y, align) => { doc.setFont(F.sans, "normal"); doc.setFontSize(7.5); doc.setTextColor(...muted);
+        const s2 = F.tx(str).toUpperCase(); if (align === "right") doc.text(s2, x - doc.getTextWidth(s2) - 0.8 * (s2.length - 1), y, { charSpace: 0.8 }); else doc.text(s2, x, y, { charSpace: 0.8 }); };
+      const logo = logoImage(true), lw = 58, lh = lw * logo.ratio;
+      doc.addImage(logo.data, "PNG", C - lw / 2, 14, lw, lh);
+      let y = 14 + lh + 9;
+      doc.setFont(F.sans, "normal"); doc.setFontSize(10.5); doc.setTextColor(...windsor); spaced(doc, "MONTHLY WORKSHOP REPORT", C, y, 1.6);
+      y += 5; doc.setDrawColor(...almond); doc.setLineWidth(0.3); doc.line(C - 22, y, C + 22, y); y += 12;
+      doc.setFont(F.serif, "normal"); doc.setFontSize(22); doc.setTextColor(...ink); T(monthName(key), C, y, { align: "center" }); y += 6;
+      doc.setFont(F.sans, "normal"); doc.setFontSize(9); doc.setTextColor(...muted);
+      T(r.current ? "So far this month, as of " + longDate(Date.now()) : "Created " + dShort(nextMonthStart(key)), C, y, { align: "center" }); y += 10;
+      // Summary
+      doc.setFillColor(...antique); doc.rect(L, y, W, 26, "F"); doc.setFillColor(...windsor); doc.rect(L, y, 1.2, 26, "F");
+      const cols = [["Watches completed", String(r.count)], ["Total value", money(r.total, r.sym)], ["Average per watch", money(Math.round(r.average * 100) / 100, r.sym)]];
+      cols.forEach(([lab, val], i) => { const x = L + 8 + i * (W / 3); label(lab, x, y + 9); doc.setFont(F.serif, "bold"); doc.setFontSize(17); doc.setTextColor(...ink); T(val, x, y + 19); });
+      y += 33;
+      if (r.unpriced) { doc.setFont(F.sans, "normal"); doc.setFontSize(8.5); doc.setTextColor(...muted); T(`${r.unpriced} completed ticket${r.unpriced === 1 ? " has" : "s have"} no quote price and ${r.unpriced === 1 ? "is" : "are"} not included in the total.`, L, y); y += 7; }
+      // Table
+      const cx = { date: L, job: L + 26, name: L + 56, stock: R - 62, quote: R };
+      const header = () => { doc.setFillColor(...antique); doc.rect(L, y, W, 8, "F");
+        label("Completed", cx.date + 1.5, y + 5.3); label("Ticket", cx.job, y + 5.3); label("Watch", cx.name, y + 5.3); label("Stock no.", cx.stock, y + 5.3); label("Quote", cx.quote - 1.5, y + 5.3, "right"); y += 13; };
+      header();
+      r.items.forEach((i) => {
+        if (y > 270) { doc.addPage(); y = 20; header(); }
+        doc.setFont(F.sans, "normal"); doc.setFontSize(9.5); doc.setTextColor(...ink);
+        T(new Date(i.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }), cx.date + 1.5, y);
+        doc.setFont(F.serif, "bold"); doc.setFontSize(10.5); T(i.job || "—", cx.job, y);
+        doc.setFont(F.serif, "normal"); doc.setFontSize(10); T(doc.splitTextToSize(F.tx(i.name || ""), cx.stock - cx.name - 4)[0] || "", cx.name, y);
+        doc.setFont(F.sans, "normal"); doc.setFontSize(9); doc.setTextColor(...muted); T(i.stock || "—", cx.stock, y);
+        doc.setFont(F.serif, "bold"); doc.setFontSize(10.5); doc.setTextColor(...ink); T(i.value != null ? money(i.value, r.sym) : "—", cx.quote - 1.5, y, { align: "right" });
+        y += 4; doc.setDrawColor(...almond); doc.setLineWidth(0.2); doc.line(L, y, R, y); y += 6;
+      });
+      y += 2; doc.setFont(F.serif, "bold"); doc.setFontSize(11.5); doc.setTextColor(...windsor); T("Total", cx.stock, y); T(money(r.total, r.sym), cx.quote - 1.5, y, { align: "right" });
+      const pages = doc.getNumberOfPages();
+      for (let i = 1; i <= pages; i++) {
+        doc.setPage(i); doc.setDrawColor(...almond); doc.setLineWidth(0.2); doc.line(L, 284, R, 284);
+        doc.setFont(F.sans, "normal"); doc.setFontSize(7.5); doc.setTextColor(...muted);
+        doc.text("STEIN DIAMONDS · FINE JEWELRY & WATCHES · 1988", L, 289, { charSpace: 0.5 });
+        T(`${monthName(key)} · Page ${i} of ${pages}`, R, 289, { align: "right" });
+      }
+      const filename = `Stein Diamonds monthly report ${monthName(key)}.pdf`, blob = doc.output("blob");
+      if (downloader) { const res = await downloader.save({ filename, data: blob }); toast(res && res.status === "delivered" ? "Report sent" : "Report saved. Open it from your downloads to print."); }
+      else { const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast("Report downloaded. Open it to print."); }
+    } catch (e) {
+      const why = { declined: "Report not saved.", rate_limited: "Too many saves just now. Try again in a minute." }[e && e.code];
+      toast(why || (e && e.message) || "The report couldn’t be made. Try again.");
+    }
   }
 
   // ---------- new ticket: photo first, AI names the watch, then the ticket details ----------
@@ -1091,7 +1242,7 @@ Reply with JSON only: {"brand":"brand name, or empty string if not visible","mod
     if (!job) { warn("Enter the Elefra ticket number."); $("#tnJob").focus(); return; }
     const dup = ticketByNo(job); if (dup) { warn(`Ticket ${job} already exists (${dup.name}). Open it from Tickets instead.`); return; }
     const fields = { name: $("#tnName").value.trim() || "Watch", job, stock: $("#tnStock").value.trim(), work: $("#tnWork").value.trim(), quote: $("#tnQuote").value.trim(),
-      received: fromDateInput($("#tnRecv").value) || Date.now(), stage: "Received", notes: [{ t: Date.now(), text: "Ticket created · Status: Received" }] };
+      received: fromDateInput($("#tnRecv").value) || Date.now(), stage: "In progress", notes: [{ t: Date.now(), text: "Ticket created · Status: In progress" }] };
     $("#tnSave").disabled = true;
     try {
       const id = await store.addWatch(fields);
@@ -1734,7 +1885,7 @@ Reply with JSON only, in exactly this shape:
     try {
       await store.addReading(r, E.file || E.blob); closeEditor(); toast("Reading saved");
       const w = S.watches.find((x) => x.id === watchId);
-      if (w && (!w.stage || ["Received", "Quoted", "Approved", "In workshop"].includes(w.stage))) setStage(w, "Time testing", true);
+      if (w && w.stage !== "Time testing" && stageOf(w) !== "Complete") setStage(w, "Time testing", true);
     }
     catch (e) { const el = $("#edErr"); el.hidden = false; el.textContent = "Couldn’t save the reading (" + (e.code || e.message) + "). Check your connection and try again."; }
     $("#edSave").textContent = "Save"; $("#edSave").disabled = false;
